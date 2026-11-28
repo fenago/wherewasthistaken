@@ -1,0 +1,16 @@
+# Netlify hosts the website; /api calls are proxied to the Render server, so the browser never needs CORS.
+# Replace the Render address below if yours is different.
+[build]
+  publish = "web"
+
+[[redirects]]
+  from = "/api/*"
+  to = "https://wherewasthistaken.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
