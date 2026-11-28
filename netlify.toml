@@ -1,13 +1,12 @@
-# Netlify hosts the website; /api calls are proxied to the Render server, so the browser never needs CORS.
-# Replace the Render address below if yours is different.
+# Everything runs on Netlify: the website (web/), the API and the 15-minute investigation (netlify/functions/),
+# and short-lived storage (Netlify Blobs). Set ANTHROPIC_API_KEY in Site configuration > Environment variables.
 [build]
   publish = "web"
+  command = "npm install --no-audit --no-fund"
 
-[[redirects]]
-  from = "/api/*"
-  to = "https://wherewasthistaken.onrender.com/api/:splat"
-  status = 200
-  force = true
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
 
 [[headers]]
   for = "/*"

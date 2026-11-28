@@ -1,0 +1,11 @@
+{
+  "name": "wherewasthistaken",
+  "private": true,
+  "type": "module",
+  "description": "Where Was This Taken? — photo geolocation on Netlify, powered by Claude and the geo-sleuth skill",
+  "scripts": { "bundle-skill": "node scripts/bundle-skill.mjs" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@netlify/blobs": "^11.1.12"
+  }
+}

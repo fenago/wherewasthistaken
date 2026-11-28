@@ -6,7 +6,7 @@
 <title>Where Was This Taken?</title>
 <meta name="description" content="Upload a photo and find out where it was taken: real investigation tools plus Claude, with the evidence shown.">
 <link rel="icon" href="logo.png">
-<script src="config.js"></script>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,300..900&display=swap" rel="stylesheet">
 <style>
@@ -104,14 +104,14 @@ input[type=password]{width:100%;font:16px inherit;font-family:inherit;color:var(
 <header class="band"><div class="wrap">
   <div class="top"><img class="logo l" alt="DrLee.ai" src="logo.png"><img class="logo d" alt="DrLee.ai" src="logo-white.png"></div>
   <h1>Where was this photo taken?</h1>
-  <p class="lede">Upload a photo. A team of real investigation tools reads its signs, searches the web for copies, checks the clues against reference tables and maps — and Claude weighs it all to tell you where it was taken, how sure it is, and exactly why.</p>
+  <p class="lede">Upload a photo. Claude investigates it the way a professional geolocator does: reading signs, checking plates and phone codes against reference tables, searching the web for copies, testing places on the map and working out the sun. Then it tells you where it was taken, how sure it is, and exactly why.</p>
 </div></header>
 
 <main>
 <section class="band" style="padding-top:8px"><div class="wrap">
   <div class="tool">
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a photo">
-      <div class="hint" id="hint"><b>Drop a photo here</b><span>or click to choose one · JPG, PNG, HEIC, WebP · up to 20 MB</span></div>
+      <div class="hint" id="hint"><b>Drop a photo here</b><span>or click to choose one · JPG, PNG or WebP</span></div>
       <img id="preview" alt="Your photo" hidden>
       <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
     </div>
@@ -130,7 +130,7 @@ input[type=password]{width:100%;font:16px inherit;font-family:inherit;color:var(
       </div>
       <div class="status" id="status" aria-live="polite"></div>
       <ol class="log" id="log" hidden></ol>
-      <p class="note">A full investigation takes 3–10 minutes. Your photo is used only for this analysis and deleted from our server within 2 hours. If reverse image search is on, a copy is checked by Google Lens and TinEye. Please only use photos you own or have the right to look into — the tool won't pinpoint private homes or people.</p>
+      <p class="note">A full investigation takes 2–10 minutes. Your photo is used only for this analysis. If reverse image search is on, a copy is checked by Google Lens and TinEye. Please only use photos you own or have the right to look into — the tool won't pinpoint private homes or people.</p>
     </div>
   </div>
 </div></section>
@@ -145,11 +145,6 @@ input[type=password]{width:100%;font:16px inherit;font-family:inherit;color:var(
       <div class="links" id="rLinks"></div>
     </div>
     <div class="fig" id="globe" aria-label="Plotted location on a world grid"><svg id="gsvg"></svg></div>
-  </div>
-
-  <div id="evWrap" hidden>
-    <h2>Evidence</h2>
-    <img id="rEvidence" class="evidence" alt="Evidence image from the investigation">
   </div>
 
   <h2>Is the picture real?</h2>
@@ -184,9 +179,10 @@ input[type=password]{width:100%;font:16px inherit;font-family:inherit;color:var(
   Built by DrLee.ai. Powered by Claude and the open-source <a href="https://github.com/Oldcircle/geo-sleuth">geo-sleuth</a> skill (MIT). Map data © OpenStreetMap contributors. Treat fine-grained answers as strong leads, and check the evidence yourself.
 </div></footer>
 
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
 <script>
 {
-const API=(window.WWTT_API||'').replace(/\/$/,'');
+const API='';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let file=null,timer=null,jobId=null;
@@ -206,7 +202,7 @@ $('go').addEventListener('click',start);
 function setStatus(t,err){const s=$('status');s.className='status'+(err?' err':'');s.textContent=t;}
 function reset(){clearInterval(timer);timer=null;jobId=null;file=null;inp.value='';$('preview').hidden=true;$('hint').hidden=false;$('go').disabled=true;$('reset').hidden=true;$('result').style.display='none';$('log').hidden=true;$('log').innerHTML='';setStatus('');}
 function load(f){
-  if(f.size>20*1024*1024){setStatus('That photo is over 20 MB.',true);return;}
+  if(f.size>40*1024*1024){setStatus('That photo is over 40 MB.',true);return;}
   file=f;setStatus('');$('result').style.display='none';
   const im=$('preview');im.src=URL.createObjectURL(f);im.hidden=false;$('hint').hidden=true;
   im.onerror=()=>{im.hidden=true;$('hint').hidden=false;$('hint').innerHTML='<b>'+esc(f.name)+'</b><span>Ready (your browser can\'t preview this format, but we can read it)</span>';};
@@ -217,20 +213,49 @@ async function start(){
   if(!file)return;
   $('go').disabled=true;$('result').style.display='none';
   $('status').innerHTML='<span class="pulse"></span>Uploading…';
-  const fd=new FormData();fd.append('photo',file);fd.append('context',$('ctx').value);fd.append('access_code',$('code').value||'');
   try{
-    const r=await fetch(API+'/api/analyze',{method:'POST',body:fd});
+    $('status').innerHTML='<span class="pulse"></span>Preparing zoomed views of your photo…';
+    const pack=await prepare(file);
+    $('status').innerHTML='<span class="pulse"></span>Uploading…';
+    const r=await fetch(API+'/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({images:pack.images,exif:pack.exif,context:$('ctx').value,access_code:$('code').value||''})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(d.detail||'Upload failed. Please try again.');
-    jobId=d.job;$('log').hidden=false;$('log').innerHTML='';
+    jobId=d.job;seen=0;$('log').hidden=false;$('log').innerHTML='';
     timer=setInterval(poll,2500);poll();
   }catch(e){setStatus(e.message,true);$('go').disabled=false;}
+}
+
+// The skill's intake step, done in the browser: the photo, its four edges and four corners zoomed in,
+// and a 3x3 grid of full-resolution tiles for reading small text. All sent as JPEG.
+async function prepare(f){
+  let bmp;
+  try{bmp=await createImageBitmap(f,{imageOrientation:'from-image'});}catch(e){throw new Error("Your browser can't open this file type. Please upload a JPG or PNG (on iPhone, Settings › Camera › Formats › Most Compatible).");}
+  const W=bmp.width,H=bmp.height,images=[];
+  const cut=(name,sx,sy,sw,sh,max,min,q)=>{let k=Math.min(max/Math.max(sw,sh),Math.max(1,min/Math.max(sw,sh)));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*k));c.height=Math.max(1,Math.round(sh*k));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(bmp,sx,sy,sw,sh,0,0,c.width,c.height);images.push({name,data:c.toDataURL('image/jpeg',q)});};
+  cut('photo',0,0,W,H,1600,0,.88);
+  const e=.32,c=.42;
+  cut('edge_top',0,0,W,H*e,1400,1000,.82);cut('edge_bottom',0,H*(1-e),W,H*e,1400,1000,.82);
+  cut('edge_left',0,0,W*e,H,1400,1000,.82);cut('edge_right',W*(1-e),0,W*e,H,1400,1000,.82);
+  cut('corner_tl',0,0,W*c,H*c,1100,900,.82);cut('corner_tr',W*(1-c),0,W*c,H*c,1100,900,.82);
+  cut('corner_bl',0,H*(1-c),W*c,H*c,1100,900,.82);cut('corner_br',W*(1-c),H*(1-c),W*c,H*c,1100,900,.82);
+  for(let r=0;r<3;r++)for(let k=0;k<3;k++)cut('tile_r'+r+'c'+k,k*W/3,r*H/3,W/3,H/3,1100,0,.8);
+  let size=images.reduce((s,i)=>s+i.data.length,0);
+  if(size>5.2e6)throw new Error('That photo is too detailed to upload in one go. Please try a smaller copy.');
+  let exif={};
+  try{if(window.exifr){const x=await exifr.parse(f,{gps:true,tiff:true,exif:true,xmp:true,iptc:true});if(x){
+    if(x.latitude!=null){exif.gps_lat=x.latitude;exif.gps_lon=x.longitude;}
+    const dt=x.DateTimeOriginal||x.CreateDate;if(dt)exif.taken=String(dt);if(x.OffsetTimeOriginal)exif.utc_offset=x.OffsetTimeOriginal;
+    if(x.Make||x.Model)exif.camera=[x.Make,x.Model].filter(Boolean).join(' ');
+    ['Software','CreatorTool','Credit','Copyright','Artist','DigitalSourceType','GPSImgDirection','FocalLengthIn35mmFormat'].forEach(k=>{if(x[k]!=null)exif[k]=String(x[k]).slice(0,200);});
+  }}}catch(e){}
+  exif.pixels=W+'x'+H;
+  return {images,exif};
 }
 
 let seen=0;
 async function poll(){
   try{
-    const r=await fetch(API+'/api/jobs/'+jobId,{cache:'no-store'});
+    const r=await fetch(API+'/api/job?id='+encodeURIComponent(jobId),{cache:'no-store'});
     const d=await r.json();
     if(!r.ok)throw new Error(d.detail||'Lost track of the analysis.');
     const log=d.log||[];
@@ -254,7 +279,6 @@ function show(d){
   $('rCoords').innerHTML=ok?'<b>'+lat.toFixed(5)+', '+lon.toFixed(5)+'</b> &nbsp;± '+esc(isFinite(rad)&&d.radius_km!=null?(rad<1?Math.round(rad*1000)+' m':Math.round(rad).toLocaleString()+' km'):'?')+(d.heading_deg!=null?' &nbsp;· facing '+Math.round(d.heading_deg)+'°':''):'No coordinates given';
   $('rSummary').textContent=d.summary||'';
   $('rLinks').innerHTML=ok?'<a href="https://www.google.com/maps/search/?api=1&query='+lat+','+lon+'" target="_blank" rel="noopener">Open in Google Maps</a><a href="https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lon+'#map=15/'+lat+'/'+lon+'" target="_blank" rel="noopener">OpenStreetMap</a>':'';
-  if(d.evidence_image){$('rEvidence').src=API+'/api/jobs/'+jobId+'/file?path='+encodeURIComponent(d.evidence_image);$('evWrap').hidden=false;$('rEvidence').onerror=()=>{$('evWrap').hidden=true;};}else $('evWrap').hidden=true;
   const a=d.authenticity||{};const W={likely:'Likely',possible:'Possible',unlikely:'Unlikely'};
   const card=(h,v)=>'<div class="card"><h3>'+h+'</h3><div class="big">'+esc(W[String(v).toLowerCase()]||'Unclear')+'</div></div>';
   const src=a.source?(okUrl(a.source_url)?'<a href="'+esc(a.source_url)+'" target="_blank" rel="noopener">'+esc(a.source)+'</a>':esc(a.source)):'No earlier copy found';
